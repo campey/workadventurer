@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-27T08:16:31.506Z",
+  "updated": "2026-11-28T19:01:22.212Z",
   "entries": {
     "23c8eb8c": {
       "status": "ok",
@@ -54,10 +54,9 @@
       "seenOn": [
         {
           "server": "production",
-          "version": "v1.35.0",
-          "checked": "2026-11-27T08:16:31.506Z",
-          "gate": "candidate: adapter dcadccc6: adapter dcadccc6: sha256 does not match the index",
-          "commit": "0ff20778fef45bb4bc607956bd397e710796c72f"
+          "version": "v1.35.2",
+          "checked": "2026-11-28T19:01:22.212Z",
+          "gate": "passed"
         }
       ]
     },
