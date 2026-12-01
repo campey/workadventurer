@@ -74,6 +74,7 @@ function setup({ pages, gateResults = {}, catalogDir = tmpCatalog(), github = fa
     syncCheckout: async () => { synced.push(1); },
     runnersFor: () => ({}),
     tmpDir: () => fs.mkdtempSync(path.join(os.tmpdir(), "run-proto-")),
+    sleep: async () => {},
   };
   return { deps, catalogDir, github, gateCalls, synced };
 }
@@ -209,11 +210,80 @@ test("--hash narrows the run to a server showing that hash", async () => {
   assert.deepEqual(s.gateCalls.map((c) => c.server), ["staging"]);
 });
 
-test("candidate that cannot be built fails the gate as step 'candidate'", async () => {
+// A candidate that cannot be built says nothing about the server: fault, no verdict, no record, no issue.
+const noteBuild = (s, fails) => {
+  const real = s.deps.buildCandidate;
+  s.buildCalls = [];
+  s.deps.buildCandidate = async (a) => {
+    s.buildCalls.push(a.server);
+    const reason = fails(a, s.buildCalls.filter((x) => x === a.server).length);
+    return reason ? { ok: false, reason } : real(a);
+  };
+};
+
+test("candidate fetch fails once (raw-host cache lag), the in-run retry heals it and the gate runs", async () => {
+  const s = setup({ pages: pages() });
+  const sleeps = [];
+  s.deps.sleep = async (ms) => { sleeps.push(ms); };
+  noteBuild(s, (a, n) => (a.server === "production" && n === 1 ? "adapter 23c8eb8c: sha256 does not match the index" : null));
+  const r = await run(s);
+  assert.deepEqual(r.faults, []);
+  assert.deepEqual(r.results.map((x) => x.outcome), ["pass", "pass"]);
+  assert.equal(s.buildCalls.filter((x) => x === "production").length, 3); // 2 in the gate phase (one retry) + 1 in publish
+  assert.equal(sleeps.length, 1);
+});
+
+test("candidate that cannot be built after retries is a fault: no verdict, no record, no issue; other target still runs", async () => {
+  const s = setup({ pages: pages() });
+  noteBuild(s, (a) => (a.server === "production" ? "adapter 23c8eb8c: sha256 does not match the index" : null));
+  const dir = tmp("verdicts-");
+  const r = await runWatch(s.deps, { phase: "gate", verdictDir: dir, catalogDir: s.catalogDir });
+  assert.equal(r.results[0].outcome, "fault");
+  assert.match(r.faults[0], /production: could not build the candidate adapter.*sha256/);
+  assert.equal(s.buildCalls.filter((x) => x === "production").length, 3);
+  assert.deepEqual(fs.readdirSync(dir), ["staging.json"]);
+  assert.equal(r.results[1].outcome, "pass");
+  assert.deepEqual(s.gateCalls.map((c) => c.server), ["staging"]);
+  assert.equal(readIndex(s.catalogDir).entries[PROD_HASH], undefined);
+  assert.equal(s.github.issues.length, 0);
+  assert.deepEqual(s.github.writes, []);
+});
+
+test("all-in-one run: a persistent candidate failure exits non-zero, writes nothing for that target", async () => {
+  const s = setup({ pages: pages() });
+  noteBuild(s, (a) => (a.server === "production" ? "HTTP 503" : null));
+  const r = await run(s);
+  assert.equal(r.faults.length, 1);
+  assert.equal(r.results[0].outcome, "fault");
+  assert.equal(r.results[1].outcome, "pass");
+  assert.equal(s.github.issues.length, 0);
+  assert.equal(readIndex(s.catalogDir).entries[PROD_HASH], undefined);
+});
+
+test("a built candidate that fails validation, or an unnameable version, is a fault, not a verdict", async () => {
   const s = setup({ pages: { staging: { hash: STAGE_HASH, release: "weird" } } });
   const r = await run(s, { targets: ["staging"] });
-  assert.equal(r.results[0].outcome, "fail");
-  assert.match(readIndex(s.catalogDir).entries[STAGE_HASH].gate, /^candidate:/);
+  assert.equal(r.results[0].outcome, "fault");
+  assert.equal(r.faults.length, 1);
+  assert.equal(readIndex(s.catalogDir).entries[STAGE_HASH], undefined);
+  assert.equal(s.github.issues.length, 0);
+  const v = setup({ pages: pages() });
+  noteBuild(v, (a) => (a.server === "production" ? "candidate invalid: protoFamily unknown" : null));
+  const r2 = await run(v, { targets: ["production"] });
+  assert.equal(r2.results[0].outcome, "fault");
+  assert.equal(v.gateCalls.length, 0);
+});
+
+test("phase publish: an old-style verdict with a 'candidate' failure is a fault, never recorded", async () => {
+  const s = setup({ pages: { production: pages().production } });
+  const dir = tmp("verdicts-");
+  putVerdict(dir, "production", { server: "production", hash: PROD_HASH, version: "v1.34.9", pass: false, steps: [{ name: "candidate", status: "fail", detail: "adapter 23c8eb8c: sha256 does not match the index" }] });
+  const r = await runWatch(s.deps, { phase: "publish", verdictDir: dir, targets: ["production"], catalogDir: s.catalogDir, runUrl: RUN_URL });
+  assert.equal(r.results[0].outcome, "fault");
+  assert.match(r.faults[0], /candidate-build failure/);
+  assert.deepEqual(s.github.writes, []);
+  assert.equal(s.github.issues.length, 0);
+  assert.equal(readIndex(s.catalogDir).entries[PROD_HASH], undefined);
 });
 
 test("input validation and helpers", () => {
