@@ -794,8 +794,17 @@ production numbers are. Staging-derived numbers broke `dcadccc6` (see "Correctin
   user ("needs attention").
 - **Reading the gate steps** (`scripts/watch/gate.mjs`; a failed step skips the rest, so the
   first `fail` is the answer):
-  - `candidate` (not a gate step): no base adapter, or the version cannot be named, or the
-    candidate failed schema validation.
+  - There is no `candidate` step any more. A candidate that cannot be built (fetch or HTTP error, sha256
+    mismatch against the index, no base adapter, version cannot be named, schema validation) is a
+    **watcher fault**, not a verdict about the server: no gate runs, no verdict file, no issue, no
+    placeholder, no `seenOn` record, and the run exits non-zero. Recognise it by a red run whose log has
+    `FAULT could not build the candidate adapter (no gate ran; the next run retries): ...` and no new
+    "needs attention" issue. The build is retried 3 times in-run (short sleeps; no cache-busting query
+    string, which the same-origin rule forbids). **Raw-host cache lag:** right after merging a catalog
+    change, `raw.githubusercontent.com` can serve the old adapter bytes for a few minutes while the index
+    (read from the checkout) is new, giving `sha256 does not match the index` (seen 2026-11-27, #202). The
+    in-run retry usually heals it; otherwise the next hourly run does, with nothing to clean up. A stale
+    verdict artifact naming a `candidate` step is rejected by the publish phase as a fault.
   - `proto-diff`: the candidate's `messages.proto` against the family's vendored proto
     (a change `src/` uses fails) and against `wa-1.33` (a wire-breaking change fails only
     if some `android/**/*.kt` file mentions both the message and the field; additions
