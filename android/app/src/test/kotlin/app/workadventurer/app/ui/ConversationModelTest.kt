@@ -156,4 +156,51 @@ class ConversationModelTest {
         assertEquals(Phase.Megaphone, m.phase)
         assertEquals("Whoever stands here hears the speaker. The app can't listen to a megaphone yet", m.explainer)
     }
+
+    // Someone who just left stays in the room view's list, dimmed, but no longer counts as company (#134).
+    // A meeting on LiveKit (#134): "Talking" only once the audio is actually up.
+    @Test
+    fun theStripSaysWhenTheAudioIsStillConnectingOrFailed() {
+        val joined = state(players = listOf(player(2, "Ada", 10, 10)), inAreas = listOf(red))
+        assertEquals("Talking in Red Table", conversationScreen(areaKey, joined)!!.subtext)
+        assertEquals("Connecting audio in Red Table…", conversationScreen(areaKey, joined.copy(audio = app.workadventurer.voice.AudioStatus.Connecting))!!.subtext)
+        assertEquals("Can't connect audio in Red Table", conversationScreen(areaKey, joined.copy(audio = app.workadventurer.voice.AudioStatus.Failed))!!.subtext)
+        assertEquals("Talking in Red Table", conversationScreen(areaKey, joined.copy(audio = app.workadventurer.voice.AudioStatus.Connected))!!.subtext)
+    }
+
+    @Test
+    fun aLeaverStaysListedButIsNotCompany() {
+        val inRed = listOf(red)
+        val m = conversationScreen(areaKey, state(players = listOf(player(2, "Ada", 10, 10)), inAreas = inRed), left = setOf(2))!!
+        assertEquals(listOf("Me", "Ada"), m.members.map { it.name })
+        assertEquals(listOf(false, true), m.members.map { it.leaving != null })
+        assertEquals("Waiting in Red Table", m.subtext)
+    }
+
+    @Test
+    fun walkingOverToABubbleNeverTargetsSomeoneWhoLeft() {
+        val st = state(players = listOf(player(2, "Ada"), player(3, "Bo")), groups = listOf(Group(3, 5, 5, listOf(2, 3))))
+        val m = conversationScreen(bubbleKey, st, left = setOf(2))!!
+        assertEquals(3, m.walkTargetId)
+    }
+
+    // A bubble you were looking at that dissolves (the server drops a bubble of fewer than two) stays up for a moment, dimmed (#134).
+    @Test
+    fun aBubbleThatDissolvedKeepsItsScreenDimmedForAMoment() {
+        val last = conversationScreen(bubbleKey, state(players = listOf(player(2, "Ada")), groups = listOf(Group(3, 5, 5, listOf(1, 2))), myGroupId = 3))!!
+        val ended = dissolvedBubble(last)
+        assertEquals(listOf("Me", "Ada"), ended.members.map { it.name })
+        assertEquals(listOf(null, "Left the bubble…"), ended.members.map { it.leaving })
+        assertEquals("This bubble has ended", ended.joinLabel)
+        assertEquals(Phase.Unavailable, ended.phase)
+        assertEquals(null, ended.subtext)
+    }
+
+    @Test
+    fun aBubbleYouWalkedOutOfIsNotHeld() {
+        val leaving = conversationScreen(bubbleKey, state(players = listOf(player(2, "Ada")), groups = listOf(Group(3, 5, 5, listOf(1, 2))), myGroupId = 3, activity = Activity.WalkingOut("the bubble")))!!
+        assertEquals(false, holdsWhenDissolved(leaving))
+        val joined = conversationScreen(bubbleKey, state(players = listOf(player(2, "Ada")), groups = listOf(Group(3, 5, 5, listOf(1, 2))), myGroupId = 3))!!
+        assertEquals(true, holdsWhenDissolved(joined))
+    }
 }
