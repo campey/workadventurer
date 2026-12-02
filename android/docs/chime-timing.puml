@@ -1,12 +1,14 @@
 @startuml
 ' HYPOTHESIS from reading the code, not a capture: what the chime logic sees when you walk up to two people at Red Table.
-' Times are only an order, not measured. Replace with the WaChime log from the phone (see AppRoot) once captured.
-title Walking up to two people at Red Table: what makes each chime (hypothesis, order not measured)
+' The steps are an order, not measured times. Replace with the WaChime log from the phone (see AppRoot) once captured.
+title Walking up to two people at Red Table (hypothesis, order not measured)
 
-concise "Server messages" as S
-concise "Your conversation (usersModel.active)" as C
-concise "Chime (before the fix)" as B
-concise "Chime (after the fix)" as A
+scale 100 as 230 pixels
+
+concise "Server says" as S
+concise "Your conversation" as C
+concise "Chime before fix" as B
+concise "Chime after fix" as A
 
 @0
 S is "walking"
@@ -14,33 +16,29 @@ C is "none"
 B is {-}
 A is {-}
 
-@1
-S is "your position enters the area"
-C is "Red Table area"
+@100
+S is "you enter\nthe area"
+C is "Red Table\narea"
 B is "MeetingIn"
 A is "MeetingIn"
 
-@2
-S is "group forms, you are in it"
-C is "bubble (you + 1 known)"
-B is "MeetingOut + BubbleIn"
+@200
+S is "bubble forms\naround you"
+C is "bubble\n(you + 1)"
+B is "MeetingOut\n+ BubbleIn"
 A is {-}
 
-@3
-S is "second person's group update"
-C is "bubble (you + 2 known)"
+@300
+S is "2nd person\nknown"
+C is "bubble\n(you + 2)"
 B is "BubbleIn"
 A is {-}
 
-@4
+@400
 S is "settled"
-C is "bubble (you + 2)"
+C is "bubble\n(you + 2)"
 B is {-}
 A is {-}
 
-@6
-' 3 s after joining the quiet window ends: later arrivals ring again
-A is {-}
-
-highlight 1 to 3 #LightYellow : settling (CUE_SETTLE_MS = 3 s)
+highlight 100 to 400 #LightYellow : quiet for 3 s after joining
 @enduml
