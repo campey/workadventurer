@@ -87,30 +87,15 @@ fun AppRoot(
     /** The adapter-updates preference (ask / auto / never) and how to change it; shown in the Settings sheet. */
     adapterUpdates: AdapterUpdates = AdapterUpdates.ASK,
     onAdapterUpdates: (AdapterUpdates) -> Unit = {},
+    /** When the room's spaces change who is in them: the web client's chimes (#134). */
+    chimes: kotlinx.coroutines.flow.Flow<app.workadventurer.protocol.SpaceChime> = kotlinx.coroutines.flow.emptyFlow(),
 ) {
     val nav = rememberNavController()
     // The chimes WorkAdventure's web client plays when you or others join and leave your conversation (#134).
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val cues = remember { app.workadventurer.app.CuePlayer(appContext) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cues.release() } }
-    var lastSeen by remember { mutableStateOf<SessionState?>(null) }
-    var settleUntil by remember { mutableStateOf(0L) }
-    var lastActiveLine by remember { mutableStateOf("") }
-    LaunchedEffect(state) {
-        val before = lastSeen
-        // Timeline of your conversation for working out why chimes ring (docs/chime-timing.puml): one line per change.
-        usersModel(state).active.let { c ->
-            val line = c?.let { "${it.key} members=${it.members.map { m -> m.userId }}" } ?: "none"
-            if (line != lastActiveLine) { android.util.Log.i("WaChime", line); lastActiveLine = line }
-        }
-        // Only between two connected states: a reconnect empties and refills the room, which is not people coming and going.
-        if (before != null && before.connection is Connection.Connected && state.connection is Connection.Connected) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            soundCues(before, state, settling = now < settleUntil).forEach(cues::play)
-            if (joinedConversation(before, state)) settleUntil = now + CUE_SETTLE_MS
-        }
-        lastSeen = state
-    }
+    LaunchedEffect(chimes) { chimes.collect { c -> cueFor(c)?.let(cues::play) } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showAvSheet by remember { mutableStateOf(false) }

@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                 val net by netHub.snapshot.collectAsStateWithLifecycle()
                 AppRoot(
                     state = state,
+                    chimes = session.chimes,
                     micWanted = micWanted.value,
                     notice = notice.value,
                     initialName = lastName.get(),

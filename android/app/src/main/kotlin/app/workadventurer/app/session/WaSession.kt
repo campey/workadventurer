@@ -30,6 +30,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -184,6 +185,9 @@ class WaSession(
     @Volatile private var myStatus = app.workadventurer.proto.AvailabilityStatus.ONLINE
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
+    private val _chimes = kotlinx.coroutines.flow.MutableSharedFlow<app.workadventurer.protocol.SpaceChime>(extraBufferCapacity = 64)
+    /** When someone joins or leaves a space we are in, and when we do: what the web client chimes for (#134). */
+    val chimes: kotlinx.coroutines.flow.SharedFlow<app.workadventurer.protocol.SpaceChime> = _chimes.asSharedFlow()
 
     private val lock = Any()
     private var generation = 0
@@ -532,6 +536,7 @@ class WaSession(
     }
 
     private suspend fun mirrorState(c: PusherConnection, gen: Int) = coroutineScope {
+        launch { c.state.chimes.collect { _chimes.tryEmit(it) } }
         launch {
             combine(c.state.groups, c.state.groupId, c.state.myUserId, c.state.myTextures) { groups, mine, id, textures ->
                 listOf(groups, mine, id, textures)

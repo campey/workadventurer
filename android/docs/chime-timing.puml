@@ -1,31 +1,30 @@
 @startuml
-' HYPOTHESIS from reading the code, not a capture: what the chime logic sees when you walk up to two people at Red Table.
-' The order is a guess, not measured. Replace with the WaChime log from the phone (see AppRoot) once captured.
-title Walking up to two people at Red Table (hypothesis, order not measured)
+' How the chimes are decided now: from the member list of each space, like the web client (ProximityChatRoom, v1.35.1).
+' Not yet heard on the phone; the order below is from the protocol and the code, not a capture.
+title Walking up to two people at Red Table: one chime for you, then only for people who arrive afterwards
 
 participant "Server" as S
-participant "App state\n(usersModel.active)" as M
-participant "soundCues" as Q
+participant "RoomState\n(space members)" as R
+participant "cueFor" as Q
 participant "Speaker" as P
 
-== You walk in ==
-S -> M : your position enters the Red Table area
-M -> Q : none -> Red Table area
-Q -> P : MeetingIn
-note right of Q : now: quiet for 3 s (CUE_SETTLE_MS)
+S -> R : joinSpaceRequest (a bubble forms)
+R -> Q : Joined(space)
+Q -> P : BubbleIn
+S -> R : initSpaceUsers [you, A, B]
+note right of R : the people already there: silent
 
-S -> M : a bubble forms around you (1 other known)
-M -> Q : area -> bubble
-Q -> P : MeetingOut + BubbleIn  <color:red>(before the fix)</color>
-note right of Q : after the fix: silent, still settling
+== later, in the same space ==
+S -> R : addSpaceUser C
+R -> Q : PeerJoined(size 4)
+Q -> P : BubbleIn
+S -> R : removeSpaceUser C
+R -> Q : PeerLeft(size 3)
+Q -> P : BubbleOut
+note right of Q : a space of more than 5 people: others are silent\n(you joining or leaving still chimes)
 
-S -> M : group update, the 2nd person is now known
-M -> Q : bubble gains a member
-Q -> P : BubbleIn  <color:red>(before the fix)</color>
-note right of Q : after the fix: silent, still settling
-
-== 3 s later ==
-S -> M : someone really joins or leaves
-M -> Q : members change
-Q -> P : BubbleIn / BubbleOut (as the web client)
+== you walk away ==
+S -> R : you leave the space
+R -> Q : Left(space)
+Q -> P : BubbleOut
 @enduml
