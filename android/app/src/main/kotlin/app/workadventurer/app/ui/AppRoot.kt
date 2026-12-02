@@ -94,11 +94,14 @@ fun AppRoot(
     val cues = remember { app.workadventurer.app.CuePlayer(appContext) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cues.release() } }
     var lastSeen by remember { mutableStateOf<SessionState?>(null) }
+    var settleUntil by remember { mutableStateOf(0L) }
     LaunchedEffect(state) {
         val before = lastSeen
         // Only between two connected states: a reconnect empties and refills the room, which is not people coming and going.
         if (before != null && before.connection is Connection.Connected && state.connection is Connection.Connected) {
-            soundCues(before, state).forEach(cues::play)
+            val now = android.os.SystemClock.elapsedRealtime()
+            soundCues(before, state, settling = now < settleUntil).forEach(cues::play)
+            if (joinedConversation(before, state)) settleUntil = now + CUE_SETTLE_MS
         }
         lastSeen = state
     }

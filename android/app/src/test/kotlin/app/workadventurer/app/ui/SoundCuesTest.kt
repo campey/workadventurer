@@ -44,4 +44,19 @@ class SoundCuesTest {
     @Test fun movingFromOneConversationToAnotherLeavesThenJoins() =
         assertEquals(listOf(Cue.BubbleOut, Cue.MeetingIn), soundCues(inBubble(2), inRed(3)))
     @Test fun aBubbleYouAreNotInMakesNoSound() = assertEquals(emptyList(), soundCues(alone, alone.copy(groups = listOf(Group(9, 0, 0, listOf(2, 3))), players = listOf(player(2), player(3)))))
+
+    // Walking up to two people at a table: the area, then the bubble, then each person. One chime, not four.
+    @Test fun whileSettlingInAfterJoiningOnlyLeavingSounds() {
+        assertEquals(emptyList(), soundCues(inRed(2), inRed(2, 3), settling = true))
+        assertEquals(emptyList(), soundCues(inRed(2), inBubble(2), settling = true))
+        assertEquals(listOf(Cue.BubbleOut), soundCues(inBubble(2), alone, settling = true))
+        assertEquals(listOf(Cue.BubbleIn), soundCues(alone, inBubble(2), settling = true))
+    }
+    @Test fun joiningStartsSettlingButStayingDoesNot() {
+        assertEquals(true, joinedConversation(alone, inBubble(2)))
+        assertEquals(true, joinedConversation(inRed(2), inBubble(2)))
+        assertEquals(false, joinedConversation(inBubble(2), inBubble(2, 3)))
+        assertEquals(false, joinedConversation(inBubble(2), alone))
+        assertEquals(false, joinedConversation(null, inBubble(2)))
+    }
 }
