@@ -89,6 +89,19 @@ fun AppRoot(
     onAdapterUpdates: (AdapterUpdates) -> Unit = {},
 ) {
     val nav = rememberNavController()
+    // The chimes WorkAdventure's web client plays when you or others join and leave your conversation (#134).
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val cues = remember { app.workadventurer.app.CuePlayer(appContext) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cues.release() } }
+    var lastSeen by remember { mutableStateOf<SessionState?>(null) }
+    LaunchedEffect(state) {
+        val before = lastSeen
+        // Only between two connected states: a reconnect empties and refills the room, which is not people coming and going.
+        if (before != null && before.connection is Connection.Connected && state.connection is Connection.Connected) {
+            soundCues(before, state).forEach(cues::play)
+        }
+        lastSeen = state
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showAvSheet by remember { mutableStateOf(false) }
@@ -117,6 +130,8 @@ fun AppRoot(
         nav.navigate(target.path) { popUpTo(nav.graph.id) { inclusive = true } }
         drawer.close() // never leave the world panel open over the Join screen after leaving
     }
+    // A person or bubble vanished under the open screen: go back to where we were (a leaver's row shows it in the list).
+    val goneBack: () -> Unit = { nav.popBackStack() }
     LaunchedEffect(notice) { if (notice != null) snackbar.showSnackbar(notice) }
 
     // Walking into a Jitsi area: we don't support those yet (#119), so say so once, rather than leave someone in a call they can't hear.
@@ -223,7 +238,7 @@ fun AppRoot(
                     ) { entry ->
                         val route = parseRoute("conversation/${entry.arguments?.getString("kind")}/${entry.arguments?.getString("id")}") as? Route.Conversation
                         if (route != null) {
-                            ConversationScreen(route.key, state, onBack = { nav.popBackStack() }, onOpenPerson = { nav.navigate(Route.User(it).path) }, onCommand = onCommand)
+                            ConversationScreen(route.key, state, onBack = { nav.popBackStack() }, onOpenPerson = { nav.navigate(Route.User(it).path) }, onCommand = onCommand, onGone = goneBack)
                         }
                     }
                     composable(
@@ -236,7 +251,7 @@ fun AppRoot(
                     ) { entry ->
                         UserDetailScreen(
                             entry.arguments?.getInt("userId") ?: -1, state, onBack = { nav.popBackStack() },
-                            onOpenConversation = { nav.navigate(Route.Conversation(it).path) }, onCommand = onCommand,
+                            onOpenConversation = { nav.navigate(Route.Conversation(it).path) }, onCommand = onCommand, onGone = goneBack,
                         )
                     }
                 }

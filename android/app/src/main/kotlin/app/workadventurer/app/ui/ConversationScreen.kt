@@ -19,6 +19,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,8 +47,18 @@ private val OFFLINE_DOT = Color(0xFF8A99B3)
  * with Leave above it.
  */
 @Composable
-fun ConversationScreen(key: ConversationKey, state: SessionState, onBack: () -> Unit, onOpenPerson: (Int) -> Unit, onCommand: (Command) -> Unit) {
-    val m = conversationScreen(key, state)
+fun ConversationScreen(key: ConversationKey, state: SessionState, onBack: () -> Unit, onOpenPerson: (Int) -> Unit, onCommand: (Command) -> Unit, onGone: () -> Unit = {}) {
+    // Someone who just left stays in the list a moment, dimmed (the same as the people list).
+    val (shown, left) = rememberWithLeavers(state)
+    val live = conversationScreen(key, shown, left)
+    // A bubble that dissolves under this screen (the server drops one of fewer than two) stays up for a moment, dimmed, then
+    // we step back to the list. If you walked out of it yourself, or it never showed, we step back at once.
+    var last by remember(key) { mutableStateOf<ConversationScreenModel?>(null) }
+    if (live != null) last = live
+    val m = live ?: last?.takeIf { key is ConversationKey.Bubble && holdsWhenDissolved(it) }?.let { dissolvedBubble(it) }
+    LaunchedEffect(live == null) {
+        if (live == null) { if (m != null) delay(LEAVER_HOLD_MS); onGone() }
+    }
     val canMove = state.connection is Connection.Connected
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -53,7 +69,7 @@ fun ConversationScreen(key: ConversationKey, state: SessionState, onBack: () -> 
         }
         if (m == null) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("This conversation is no longer here", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                Text(conversationGoneNotice(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             }
             return@Column
         }
@@ -71,12 +87,13 @@ fun ConversationScreen(key: ConversationKey, state: SessionState, onBack: () -> 
             m.emptyText?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             }
-            m.members.forEach { p -> PersonRow(p, onClick = { p.userId?.let(onOpenPerson) }) }
+            // Someone who walked out of this bubble or area stays a moment too, dimmed.
+            rememberWithWalkers(m.members, m.noun, key).forEach { p -> PersonRow(p, onClick = { p.userId?.let(onOpenPerson) }) }
         }
 
         val join: Command? = when (key) {
             is ConversationKey.AreaKey -> Command.WalkToArea(key.key)
-            is ConversationKey.Bubble -> m.members.firstOrNull { !it.isMe }?.userId?.let { Command.WalkToPlayer(it) }
+            is ConversationKey.Bubble -> m.walkTargetId?.let { Command.WalkToPlayer(it) }
         }
         Column(Modifier.padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (m.phase) {
@@ -96,7 +113,7 @@ fun ConversationScreen(key: ConversationKey, state: SessionState, onBack: () -> 
                 Phase.Joined -> {
                     PrimaryAction(
                         m.leaveLabel, "", onClick = { onCommand(Command.LeaveConversation) },
-                        description = "${m.leaveLabel}. Walk your avatar out of the ${m.noun}", enabled = canMove, danger = true,
+                        description = "${m.leaveLabel}. Walk your avatar out of the ${m.noun}", enabled = canMove, danger = true, icon = WaIcons.Leave, flipIcon = true,
                     )
                     PrimaryAction(
                         "In the ${m.noun}", m.subtext ?: "", onClick = {}, description = "You are in the ${m.noun}. ${m.subtext ?: ""}", done = true,
