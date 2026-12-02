@@ -1,44 +1,31 @@
 @startuml
 ' HYPOTHESIS from reading the code, not a capture: what the chime logic sees when you walk up to two people at Red Table.
-' The steps are an order, not measured times. Replace with the WaChime log from the phone (see AppRoot) once captured.
+' The order is a guess, not measured. Replace with the WaChime log from the phone (see AppRoot) once captured.
 title Walking up to two people at Red Table (hypothesis, order not measured)
 
-scale 100 as 230 pixels
+participant "Server" as S
+participant "App state\n(usersModel.active)" as M
+participant "soundCues" as Q
+participant "Speaker" as P
 
-concise "Server says" as S
-concise "Your conversation" as C
-concise "Chime before fix" as B
-concise "Chime after fix" as A
+== You walk in ==
+S -> M : your position enters the Red Table area
+M -> Q : none -> Red Table area
+Q -> P : MeetingIn
+note right of Q : now: quiet for 3 s (CUE_SETTLE_MS)
 
-@0
-S is "walking"
-C is "none"
-B is {-}
-A is {-}
+S -> M : a bubble forms around you (1 other known)
+M -> Q : area -> bubble
+Q -> P : MeetingOut + BubbleIn  <color:red>(before the fix)</color>
+note right of Q : after the fix: silent, still settling
 
-@100
-S is "you enter\nthe area"
-C is "Red Table\narea"
-B is "MeetingIn"
-A is "MeetingIn"
+S -> M : group update, the 2nd person is now known
+M -> Q : bubble gains a member
+Q -> P : BubbleIn  <color:red>(before the fix)</color>
+note right of Q : after the fix: silent, still settling
 
-@200
-S is "bubble forms\naround you"
-C is "bubble\n(you + 1)"
-B is "MeetingOut\n+ BubbleIn"
-A is {-}
-
-@300
-S is "2nd person\nknown"
-C is "bubble\n(you + 2)"
-B is "BubbleIn"
-A is {-}
-
-@400
-S is "settled"
-C is "bubble\n(you + 2)"
-B is {-}
-A is {-}
-
-highlight 100 to 400 #LightYellow : quiet for 3 s after joining
+== 3 s later ==
+S -> M : someone really joins or leaves
+M -> Q : members change
+Q -> P : BubbleIn / BubbleOut (as the web client)
 @enduml
