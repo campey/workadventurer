@@ -95,8 +95,14 @@ fun AppRoot(
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cues.release() } }
     var lastSeen by remember { mutableStateOf<SessionState?>(null) }
     var settleUntil by remember { mutableStateOf(0L) }
+    var lastActiveLine by remember { mutableStateOf("") }
     LaunchedEffect(state) {
         val before = lastSeen
+        // Timeline of your conversation for working out why chimes ring (docs/chime-timing.puml): one line per change.
+        usersModel(state).active.let { c ->
+            val line = c?.let { "${it.key} members=${it.members.map { m -> m.userId }}" } ?: "none"
+            if (line != lastActiveLine) { android.util.Log.i("WaChime", line); lastActiveLine = line }
+        }
         // Only between two connected states: a reconnect empties and refills the room, which is not people coming and going.
         if (before != null && before.connection is Connection.Connected && state.connection is Connection.Connected) {
             val now = android.os.SystemClock.elapsedRealtime()
