@@ -100,7 +100,7 @@ export function parseOnly({ hash, version } = {}) {
 
 export const VERDICT_MAX_BYTES = 16 * 1024;
 const VERSION_RE = /^[\w.@-]{1,40}$/;
-const STEP_SET = [...STEP_NAMES, "candidate"];
+const STEP_SET = STEP_NAMES;
 const STATUS_SET = ["pass", "fail", "skipped"];
 
 /** The verdict for one gated target: server, hash, display version and the gate's steps. Nothing else. */
@@ -134,6 +134,9 @@ export function validateVerdict(raw, { target } = {}) {
   const seen = new Set();
   for (const st of raw.steps) {
     if (!isObj(st) || Object.keys(st).some((k) => !["name", "status", "detail"].includes(k))) return bad("verdict step has unexpected fields");
+    // Older gate runs recorded a failure to BUILD the candidate as a "candidate" step. That is a watcher fault, never a
+    // verdict about the server, so a verdict carrying it must not be recorded.
+    if (st.name === "candidate") return bad("verdict carries a candidate-build failure (a watcher fault, not a server verdict)");
     if (!STEP_SET.includes(st.name) || seen.has(st.name)) return bad("verdict step name is unknown or repeated");
     if (!STATUS_SET.includes(st.status)) return bad("verdict step status is unknown");
     if (st.detail !== undefined && (typeof st.detail !== "string" || st.detail.length > 2000)) return bad("verdict step detail is not short text");
@@ -184,8 +187,30 @@ export function readVerdictFile(dir, target) {
 // Phase 1: gate. Reads servers and the catalog, runs third-party code, writes NOTHING to GitHub.
 // ---------------------------------------------------------------------------
 
+export const CANDIDATE_ATTEMPTS = 3;
+export const CANDIDATE_RETRY_MS = [2000, 6000];
+
 /**
- * deps: { readServer, loadIndex, codeFingerprint, buildCandidate, vendorProto, runGate, runnersFor, tmpDir }
+ * buildCandidate with a bounded in-run retry: raw.githubusercontent.com can serve stale bytes for a few minutes after
+ * a catalog merge (sha mismatch against the fresh index). Plain retry only: no cache-busting query string. A throw
+ * counts as a failed attempt. Returns the last { ok, ... } result.
+ */
+export async function buildCandidateWithRetry(deps, args, log = () => {}) {
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  let last;
+  for (let attempt = 1; attempt <= CANDIDATE_ATTEMPTS; attempt++) {
+    try { last = await deps.buildCandidate(args); } catch (e) { last = { ok: false, reason: `unexpected: ${msg(e)}` }; }
+    if (last.ok) return last;
+    if (attempt < CANDIDATE_ATTEMPTS) {
+      log(`${args.server}: candidate build failed (${last.reason}); retrying (attempt ${attempt + 1} of ${CANDIDATE_ATTEMPTS})`);
+      await sleep(CANDIDATE_RETRY_MS[Math.min(attempt - 1, CANDIDATE_RETRY_MS.length - 1)]);
+    }
+  }
+  return last;
+}
+
+/**
+ * deps: { readServer, loadIndex, codeFingerprint, buildCandidate, sleep?, vendorProto, runGate, runnersFor, tmpDir }
  * Returns { results, faults, warnings, verdicts: Map(target -> verdict) }.
  */
 export async function runGatePhase(deps, { force = false, only = {}, targets = TARGET_NAMES, log = () => {} } = {}) {
@@ -220,11 +245,12 @@ export async function runGatePhase(deps, { force = false, only = {}, targets = T
       log(`${target}: ${hash} (${release}) gate: ${decision.reason}`);
       handled.set(hash, target);
 
-      const cand = await deps.buildCandidate({ hash, version: rawRelease, server: target, catalogIndex, useExisting: decision.seenOn === true });
+      // A candidate that cannot be built (fetch error, raw-host cache lag, sha mismatch, no base, invalid file) says
+      // nothing about the server: a watcher fault, no verdict, no issue, no record. The next run retries it.
+      const cand = await buildCandidateWithRetry(deps, { hash, version: rawRelease, server: target, catalogIndex, useExisting: decision.seenOn === true }, log);
+      if (!cand.ok) { fault(`could not build the candidate adapter (no gate ran; the next run retries): ${cand.reason}`); continue; }
       let gate;
-      if (!cand.ok) {
-        gate = { pass: false, steps: [{ name: "candidate", status: "fail", detail: cand.reason }] };
-      } else {
+      {
         let vendored;
         try {
           vendored = await deps.vendorProto(target, rawRelease);
@@ -325,7 +351,7 @@ export async function runPublishPhase(deps, { dryRun = false, force = false, onl
       if (decision.action === "skip") { res.outcome = "skip"; res.reason = decision.reason; log(`${target}: ${hash} (${release}) skip: ${decision.reason}`); continue; }
 
       const seenOn = decision.seenOn === true; // an ok adapter of the other server: the record goes in the index only
-      const cand = await deps.buildCandidate({ hash, version: rawRelease, server: target, catalogIndex, useExisting: seenOn });
+      const cand = await buildCandidateWithRetry(deps, { hash, version: rawRelease, server: target, catalogIndex, useExisting: seenOn }, log);
 
       if (verdict.pass) {
         if (!cand.ok) { fault(`gate passed but the candidate adapter cannot be rebuilt: ${cand.reason}`); continue; }
