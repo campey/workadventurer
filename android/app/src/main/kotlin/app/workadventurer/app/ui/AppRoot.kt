@@ -95,7 +95,7 @@ fun AppRoot(
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val cues = remember { app.workadventurer.app.CuePlayer(appContext) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cues.release() } }
-    LaunchedEffect(chimes) { chimes.collect { c -> cueFor(c)?.let(cues::play) } }
+    LaunchedEffect(chimes) { chimes.collect { c -> val cue = cueFor(c); android.util.Log.i("WaChime", "${c::class.simpleName} size=${(c as? app.workadventurer.protocol.SpaceChime.PeerJoined)?.size ?: (c as? app.workadventurer.protocol.SpaceChime.PeerLeft)?.size ?: "-"} bubble=${isBubbleSpace(c.spaceName)} -> $cue"); cue?.let(cues::play) } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showAvSheet by remember { mutableStateOf(false) }
