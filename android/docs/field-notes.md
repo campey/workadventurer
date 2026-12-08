@@ -641,5 +641,8 @@ Production moved to v1.35.0 with hash `dcadccc6`, which the watcher had already 
 - **Seen live** [live, 2026-12-03, S25 on prod Afrolabs with two CLI avatars, read from the `WaChime` log line, not listened to]: joining a
   bubble with someone in it gave one bubble-in; walking into Red Table with two people there gave one meeting-in; one walking out and
   back gave meeting-out then meeting-in; leaving gave one meeting-out.
+- **An empty meeting room chimes too, as on the web** [live, 2026-12-08, web client in Chrome, Afrolabs Fire Pit, nobody else there]:
+  walking in played one 0.17 s sound (the length of `meeting-in`), walking out one 0.149 s sound (`meeting-out`). Read by hooking
+  `AudioBufferSourceNode.start` in the page.
 - **Not checked live:** a crowd above 5, a bubble forming while you are in a meeting area (two spaces, so expect two chimes), and an
   `addSpaceUser` arriving before the member list (it would chime for someone already there).
