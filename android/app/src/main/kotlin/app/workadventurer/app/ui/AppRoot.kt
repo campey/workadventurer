@@ -87,21 +87,15 @@ fun AppRoot(
     /** The adapter-updates preference (ask / auto / never) and how to change it; shown in the Settings sheet. */
     adapterUpdates: AdapterUpdates = AdapterUpdates.ASK,
     onAdapterUpdates: (AdapterUpdates) -> Unit = {},
+    /** When the room's spaces change who is in them: the web client's chimes (#134). */
+    chimes: kotlinx.coroutines.flow.Flow<app.workadventurer.protocol.SpaceChime> = kotlinx.coroutines.flow.emptyFlow(),
 ) {
     val nav = rememberNavController()
     // The chimes WorkAdventure's web client plays when you or others join and leave your conversation (#134).
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val cues = remember { app.workadventurer.app.CuePlayer(appContext) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cues.release() } }
-    var lastSeen by remember { mutableStateOf<SessionState?>(null) }
-    LaunchedEffect(state) {
-        val before = lastSeen
-        // Only between two connected states: a reconnect empties and refills the room, which is not people coming and going.
-        if (before != null && before.connection is Connection.Connected && state.connection is Connection.Connected) {
-            soundCues(before, state).forEach(cues::play)
-        }
-        lastSeen = state
-    }
+    LaunchedEffect(chimes) { chimes.collect { c -> val cue = cueFor(c); android.util.Log.i("WaChime", "${c::class.simpleName} size=${(c as? app.workadventurer.protocol.SpaceChime.PeerJoined)?.size ?: (c as? app.workadventurer.protocol.SpaceChime.PeerLeft)?.size ?: "-"} bubble=${isBubbleSpace(c.spaceName)} -> $cue"); cue?.let(cues::play) } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showAvSheet by remember { mutableStateOf(false) }

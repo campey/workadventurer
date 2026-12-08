@@ -1,0 +1,30 @@
+@startuml
+' How the chimes are decided now: from the member list of each space, like the web client (ProximityChatRoom, v1.35.1).
+' Illustrative order from the protocol and the code. The app's chime events were checked live (field-notes.md, "Chimes").
+title Walking up to two people at Red Table: one chime for you, then only for people who arrive afterwards
+
+participant "Server" as S
+participant "RoomState\n(space members)" as R
+participant "cueFor" as Q
+participant "Speaker" as P
+
+S -> R : joinSpaceRequest (a bubble forms)
+R -> Q : Joined(space)
+Q -> P : BubbleIn
+S -> R : initSpaceUsers [you, A, B]
+note right of R : the people already there: silent
+
+== later, in the same space ==
+S -> R : addSpaceUser C
+R -> Q : PeerJoined(size 4)
+Q -> P : BubbleIn
+S -> R : removeSpaceUser C
+R -> Q : PeerLeft(size 3)
+Q -> P : BubbleOut
+note right of Q : a space of more than 5 people: others are silent\n(you joining or leaving still chimes)
+
+== you walk away ==
+S -> R : you leave the space
+R -> Q : Left(space)
+Q -> P : BubbleOut
+@enduml

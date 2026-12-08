@@ -4,8 +4,11 @@ import app.workadventurer.nav.Facing
 import app.workadventurer.proto.AvailabilityStatus
 import app.workadventurer.proto.PositionMessage
 import app.workadventurer.proto.SubMessage
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.math.roundToInt
@@ -35,7 +38,23 @@ data class Group(val groupId: Int, val x: Int, val y: Int, val userIds: List<Int
 data class Pose(val x: Double, val y: Double, val facing: Facing)
 
 /** Reduces server sub-messages into observable room state. Mirrors WorkAdventureClient._handleSub. */
+/**
+ * When the web client chimes (ProximityChatRoom, v1.35.1), from the member list of a space: you joining or leaving it, and someone
+ * else coming or going once you are in. [size] is the people in the space after the change, you included.
+ */
+sealed interface SpaceChime {
+    val spaceName: String
+    data class Joined(override val spaceName: String) : SpaceChime
+    data class Left(override val spaceName: String) : SpaceChime
+    data class PeerJoined(override val spaceName: String, val size: Int) : SpaceChime
+    data class PeerLeft(override val spaceName: String, val size: Int) : SpaceChime
+}
+
 class RoomState {
+    private val _chimes = MutableSharedFlow<SpaceChime>(extraBufferCapacity = 64)
+    val chimes: SharedFlow<SpaceChime> = _chimes.asSharedFlow()
+    private val spaceMembers = mutableMapOf<String, Set<String>>() // guarded by applySub's single caller; only touched there and by add/removeSpace/clear
+
     private val _players = MutableStateFlow<Map<Int, Player>>(emptyMap())
     private val _myUserId = MutableStateFlow<Int?>(null)
     private val _groupId = MutableStateFlow<Int?>(null)
@@ -53,8 +72,16 @@ class RoomState {
     /** Display names of space members, by space-user id. Names only: never a uuid. */
     val spaceUserNames: StateFlow<Map<String, String>> = _spaceUserNames.asStateFlow()
 
-    fun addSpace(spaceName: String, spaceUserId: String) { _spaces.update { it + (spaceName to spaceUserId) } }
-    fun removeSpace(spaceName: String) { _spaces.update { it - spaceName } }
+    fun addSpace(spaceName: String, spaceUserId: String) {
+        _spaces.update { it + (spaceName to spaceUserId) }
+        _chimes.tryEmit(SpaceChime.Joined(spaceName))
+    }
+    fun removeSpace(spaceName: String) {
+        val was = spaceName in _spaces.value
+        _spaces.update { it - spaceName }
+        synchronized(spaceMembers) { spaceMembers.remove(spaceName) }
+        if (was) _chimes.tryEmit(SpaceChime.Left(spaceName))
+    }
 
     val players: StateFlow<Map<Int, Player>> = _players.asStateFlow()
     val myUserId: StateFlow<Int?> = _myUserId.asStateFlow()
@@ -132,12 +159,29 @@ class RoomState {
             _players.update { cur -> cur[m.userId]?.let { cur + (m.userId to it.copy(availabilityStatus = status)) } ?: cur }
         }
         sub.initSpaceUsersMessage?.let { m ->
+            synchronized(spaceMembers) { spaceMembers[m.spaceName] = m.users.map { it.spaceUserId }.toSet() } // the people already there: silent
             _spaceUserNames.update { cur -> cur + m.users.filter { it.name.isNotBlank() }.associate { it.spaceUserId to it.name } }
         }
         (sub.addSpaceUserMessage?.user ?: sub.updateSpaceUserMessage?.user)?.let { u ->
             if (u.name.isNotBlank()) _spaceUserNames.update { it + (u.spaceUserId to u.name) }
         }
-        sub.removeSpaceUserMessage?.let { r -> _spaceUserNames.update { it - r.spaceUserId } }
+        sub.addSpaceUserMessage?.let { a -> memberChanged(a.spaceName, a.user?.spaceUserId, added = true) }
+        sub.removeSpaceUserMessage?.let { r -> _spaceUserNames.update { it - r.spaceUserId }; memberChanged(r.spaceName, r.spaceUserId, added = false) }
+    }
+
+    /** Someone else came to or left a space we are in: ring once per real change (not us, not someone already known or never known). */
+    private fun memberChanged(spaceName: String, id: String?, added: Boolean) {
+        id ?: return
+        val mine = _spaces.value[spaceName] ?: return // not in that space (yet)
+        val size = synchronized(spaceMembers) {
+            val cur = spaceMembers[spaceName] ?: emptySet()
+            if (added == (id in cur)) return // already known / never known
+            val next = if (added) cur + id else cur - id
+            spaceMembers[spaceName] = next
+            if (id == mine) return
+            next.size
+        }
+        _chimes.tryEmit(if (added) SpaceChime.PeerJoined(spaceName, size) else SpaceChime.PeerLeft(spaceName, size))
     }
 
     /** Our own bubble is the group that lists us; when the group still exists but no longer lists us, we left it. */
@@ -157,6 +201,7 @@ class RoomState {
         _invites.value = emptyList()
         _inviteOutcome.value = null
         _spaces.value = emptyMap()
+        synchronized(spaceMembers) { spaceMembers.clear() }
         _spaceUserNames.value = emptyMap()
     }
 }

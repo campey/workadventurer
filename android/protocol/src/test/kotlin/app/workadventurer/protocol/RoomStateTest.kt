@@ -19,6 +19,11 @@ import app.workadventurer.proto.SubMessage
 import app.workadventurer.proto.UserJoinedMessage
 import app.workadventurer.proto.UserLeftMessage
 import app.workadventurer.proto.UserMovedMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -288,5 +293,58 @@ class RoomStateTest {
         assertEquals(true, s.groups.value.getValue(1).locked) // an update that says nothing about the lock does not unlock it
         s.applySub(SubMessage(groupUpdateMessage = GroupUpdateMessage(groupId = 1, position = PointMessage(x = 5, y = 6), locked = false, userIds = listOf(2, 3, 4))))
         assertEquals(false, s.groups.value.getValue(1).locked)
+    }
+
+    // The chimes follow the space's member list the way the web client's do: you joining or leaving a space, the people already in
+    // the list when you join are silent, and only people who come or go afterwards ring (with the size the web client checks).
+    private fun chimesOf(s: RoomState, block: () -> Unit): List<SpaceChime> {
+        val got = mutableListOf<SpaceChime>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { s.chimes.toList(got) }
+        block()
+        scope.cancel()
+        return got
+    }
+    private fun init(vararg ids: String) = SubMessage(initSpaceUsersMessage = InitSpaceUsersMessage(spaceName = "sp", users = ids.map { SpaceUser(spaceUserId = it) }))
+    private fun added(id: String) = SubMessage(addSpaceUserMessage = AddSpaceUserMessage(spaceName = "sp", user = SpaceUser(spaceUserId = id)))
+    private fun removed(id: String) = SubMessage(removeSpaceUserMessage = RemoveSpaceUserPusherToFrontMessage(spaceName = "sp", spaceUserId = id))
+
+    @Test fun joiningAndLeavingASpaceChimeOnceEach() {
+        val s = RoomState()
+        assertEquals(listOf(SpaceChime.Joined("sp")), chimesOf(s) { s.addSpace("sp", "sp_me") })
+        assertEquals(listOf(SpaceChime.Left("sp")), chimesOf(s) { s.removeSpace("sp") })
+        assertEquals(emptyList(), chimesOf(s) { s.removeSpace("sp") }) // never in it: nothing to leave
+    }
+    @Test fun thePeopleAlreadyThereWhenYouJoinAreSilent() {
+        val s = RoomState()
+        s.addSpace("sp", "sp_me")
+        assertEquals(emptyList(), chimesOf(s) { s.applySub(init("sp_me", "sp_2", "sp_3")) })
+    }
+    @Test fun someoneWhoComesOrGoesAfterwardsChimesWithTheSizeAfter() {
+        val s = RoomState()
+        s.addSpace("sp", "sp_me")
+        s.applySub(init("sp_me", "sp_2"))
+        assertEquals(listOf(SpaceChime.PeerJoined("sp", 3)), chimesOf(s) { s.applySub(added("sp_3")) })
+        assertEquals(listOf(SpaceChime.PeerLeft("sp", 2)), chimesOf(s) { s.applySub(removed("sp_3")) })
+    }
+    @Test fun yourOwnEntryAndRepeatsAndStrangersMakeNoSound() {
+        val s = RoomState()
+        s.addSpace("sp", "sp_me")
+        s.applySub(init("sp_2"))
+        assertEquals(emptyList(), chimesOf(s) {
+            s.applySub(added("sp_me")) // the server listing us
+            s.applySub(added("sp_2")) // already known
+            s.applySub(removed("sp_9")) // never known
+            s.applySub(removed("sp_me"))
+        })
+    }
+    @Test fun aSpaceYouAreNotInMakesNoSound() {
+        val s = RoomState()
+        assertEquals(emptyList(), chimesOf(s) { s.applySub(init("sp_2")); s.applySub(added("sp_3")) })
+    }
+    @Test fun aReconnectEmptiesTheRoomWithoutChiming() {
+        val s = RoomState()
+        s.addSpace("sp", "sp_me")
+        assertEquals(emptyList(), chimesOf(s) { s.clear() })
     }
 }
