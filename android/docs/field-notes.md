@@ -627,3 +627,19 @@ Production moved to v1.35.0 with hash `dcadccc6`, which the watcher had already 
   the built-in hash, and watch the dialog. The dialog and the Settings sheet are only compile-checked; they have not been
   exercised on a device yet.
 - Known gaps: the dialog's open state is not saved across a configuration change (rotation) in a way that has been checked on a device; follow-up.
+
+## Chimes: follow the space's member list, as the web client does (#134)
+
+- **The web client is the reference** [code: `ProximityChatRoom.ts`, v1.35.1]. It chimes once when you join a space and once when you
+  leave it. People already in the space when you join are silent. Someone arriving or leaving later chimes, only while the space holds
+  5 people or fewer. Bubble spaces use the ding pair (`webrtc-in-ding` / `webrtc-out-ding`), meeting-room spaces `meeting-in` / `meeting-out`.
+- **What went wrong first.** The app compared before/after snapshots of "which area or bubble am I in, with whom". That state fills in
+  piece by piece as you walk up, so each piece rang: a burst where the web gives one chime. A quiet window was tried and dropped.
+- **Now** `RoomState` emits `SpaceChime` from `initSpaceUsers` (silent), `addSpaceUser` / `removeSpaceUser` and our own space join/leave;
+  `cueFor` picks the sound. A space name containing `#` is a bubble (room URL + `#<group id>#<time>`), otherwise a meeting area.
+  A reconnect clears the room without chiming. Order of events: `chime-timing.puml`.
+- **Seen live** [live, 2026-12-03, S25 on prod Afrolabs with two CLI avatars, read from the `WaChime` log line, not listened to]: joining a
+  bubble with someone in it gave one bubble-in; walking into Red Table with two people there gave one meeting-in; one walking out and
+  back gave meeting-out then meeting-in; leaving gave one meeting-out.
+- **Not checked live:** a crowd above 5, a bubble forming while you are in a meeting area (two spaces, so expect two chimes), and an
+  `addSpaceUser` arriving before the member list (it would chime for someone already there).

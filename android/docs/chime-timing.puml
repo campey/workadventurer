@@ -1,6 +1,6 @@
 @startuml
 ' How the chimes are decided now: from the member list of each space, like the web client (ProximityChatRoom, v1.35.1).
-' Not yet heard on the phone; the order below is from the protocol and the code, not a capture.
+' Illustrative order from the protocol and the code. The app's chime events were checked live (field-notes.md, "Chimes").
 title Walking up to two people at Red Table: one chime for you, then only for people who arrive afterwards
 
 participant "Server" as S
