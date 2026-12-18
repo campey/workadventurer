@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "wa-master-ff2f5df9",
+  "waVersion": "master-ff2f5df9",
+  "apiVersionHash": "ca56a1da",
+  "server": "staging",
+  "protoFamily": "wa-master",
+  "meeting": {
+    "areaDwellMs": 0,
+    "areaLingerMs": 0
+  },
+  "movement": {
+    "walkPxPerS": 180,
+    "runPxPerS": 460
+  }
+}
