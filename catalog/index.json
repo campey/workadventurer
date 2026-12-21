@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-18T18:56:11.222Z",
+  "updated": "2026-12-21T01:20:35.554Z",
   "entries": {
     "23c8eb8c": {
       "status": "ok",
@@ -50,7 +50,15 @@
       "sha256": "a5aa97881fe2eab7904c969934903ba748b8a8de67c55392e9efa57e651f94bc",
       "gate": null,
       "issue": null,
-      "added": "2026-12-18T18:56:11.222Z"
+      "added": "2026-12-18T18:56:11.222Z",
+      "seenOn": [
+        {
+          "server": "production",
+          "version": "v1.36.0",
+          "checked": "2026-12-21T01:20:35.554Z",
+          "gate": "passed"
+        }
+      ]
     },
     "d2d82672": {
       "status": "ok",
