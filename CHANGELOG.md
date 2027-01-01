@@ -8,6 +8,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Android: the phone joins the server's LiveKit room (issue #134).** When a meeting moves to LiveKit (by size, or straight
+  away for a big area), the app joins the room, hears everyone, and sends the mic only while unmuted. The conversation
+  screen says "Connecting audio…" and "Can't connect audio in …" instead of claiming "Talking" before the audio is up. A
+  second invitation replaces the first; a switch back to the mesh leaves the room. Log lines never carry the token or URL.
+  Not yet built: asking a browser to restart when its mesh offer can't be answered, and a retry after the room drops.
+  Notes: `android/docs/field-notes.md`.
+- **Android: people who leave dim, then go (issue #134).** Someone who disconnects or walks out shows for a few seconds
+  dimmed ("Disconnected…", "Left the area…") in the people list and in the bubble or area screen, and a bubble the server
+  dissolves stays up dimmed before the screen steps back. The bottom button says "Disconnect" with a cross; the door icon,
+  mirrored, is on Leave the area and Leave the bubble.
+- **Android: the web client's chimes (issue #134).** One chime when you join or leave a bubble or meeting area, none for
+  the people already there, and one each for people who arrive or leave afterwards while the space has five or fewer.
+  Driven by each space's member list as `ProximityChatRoom.ts` does it, not by map state. Each event is logged as
+  `WaChime`. Sounds bundled with credit in `android/THIRD_PARTY.md`; a sequence diagram is in `android/docs/chime-timing.puml`.
+- **Android: status and conversation blocks (issue #111).** Locked bubbles, silent areas, megaphone zones and your own and
+  others' do-not-disturb and busy statuses are shown and explained instead of offering a Join that cannot work. Full
+  bubbles can't be known from the client; lockable areas are not covered yet.
+- **Android: an app icon.** An adaptive launcher icon with a themed monochrome layer.
+
 - **Downloadable adapters: the catalog and CLI recovery (issue #126).** When a server answers with an API version hash
   no built-in adapter knows, `wa join` reads the server's version, looks the hash up in `catalog/index.json` and, per
   the new `adapterUpdates` setting (`ask` by default, `auto`, `never`; `WA_ADAPTER_UPDATES`), downloads the adapter

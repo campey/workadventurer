@@ -30,7 +30,7 @@ repo once G4 passes. Progress is tracked as learning gates, one at a time:
 | G1 | Does presence survive on a phone (screen locked)? | done |
 | G2 | Can it move (pathfinding port)? | done |
 | G3 | Two-way mesh audio with browser peers? | live-checked; review minors in #105 |
-| G4 | LiveKit escalation and switch-back (4+ person meetings) | in progress (#134): main only logs the shape of an offer it cannot answer (dcd8965); hearing and logging LiveKit invitations and joining the LiveKit room are on the `android-livekit-escalation` branch, not yet on `main` |
+| G4 | LiveKit escalation and switch-back (4+ person meetings) | done for the core (#134): the app joins the server's LiveKit room when a meeting escalates, hears everyone, sends the mic while unmuted, and says when audio isn't up. Checked live against CLI avatars; the maintainer reports it reliable in daily use. Left: mesh recovery when an offer can't be answered (ask the browser to restart), and a retry when the LiveKit room drops |
 | G5 | Hands-free seam (media-session mute, TalkBack, Bluetooth earbuds) | partly done: Bluetooth audio routing (#164). Checked on hardware by the maintainer: a Bluetooth headset works, stays stable on long calls, and switching between audio sources works. Not done: media-key (play/pause) mute, TalkBack |
 
 Audio routing (what is built for G5): speaker by default, a headset takes over when it connects, the microphone
@@ -41,6 +41,19 @@ asked with the other permissions).
 a new hash. Now a catalog of gated adapters (`catalog/`), an hourly watcher that tests and publishes them, and recovery
 in the CLI and the app (with the user's consent) mean a routine bump no longer breaks either. See the README's "Version
 targets" and the [design](superpowers/specs/2026-11-10-downloadable-adapters-design.md).
+
+**Where the Android client is now (January 2027).** The core is stable and used daily by the maintainer: presence, walking,
+mesh and LiveKit audio, Bluetooth routing, the people, bubble and area screens (locked, silent, megaphone and status
+handling, #111), people who leave dim and then go, the web client's chimes, and recovery from a server version bump. Work
+now is improving that stable core, roughly in this order:
+
+- **The map tile (#216):** a small context tile above the lists, a half-screen interactive map with a thumbstick, and a
+  fullscreen mode. Replaces #121.
+- **Rough edges:** the people list scrolling past your own section (#212), stuck ICE links (#118), pending invites that never
+  expire (#83), and the red mic when the browser joined muted (#97, maintainer thinks it is gone: to confirm and close).
+- **Seeing more of the room:** other people's screen shares (#213) and camera video (#214), area web content (#215), and
+  a screen share button (#168).
+- **Bigger features:** text chat (#109), call UX (#85), emotes (#131), Jitsi handoff (#119), room history and deep links (#93).
 
 Epic: #54. Design: `docs/superpowers/specs/2026-10-05-android-client-design.md`.
 Findings per gate: `android/docs/field-notes.md`.
